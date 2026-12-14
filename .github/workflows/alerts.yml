@@ -1,0 +1,32 @@
+name: Telegram alerts
+
+on:
+  schedule:
+    # هر ۴ ساعت، ۵ دقیقه بعد از بسته شدن کندل‌ها (به وقت UTC)
+    - cron: "5 */4 * * *"
+  workflow_dispatch:
+    inputs:
+      test:
+        description: "پیام تست بفرست (آستانه‌ی امتیاز رو نادیده می‌گیره)"
+        type: boolean
+        default: true
+
+jobs:
+  alert:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-alert.txt
+      - run: pip install -r requirements-alert.txt
+      - run: python alert.py
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SCORE_THRESHOLD: "80"
+          RANKING: "volume"
+          INTERVALS: "1d,4h"
+          TEST_MODE: ${{ github.event.inputs.test == 'true' && '1' || '0' }}
