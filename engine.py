@@ -544,6 +544,22 @@ def score_bear(r):
     return min(s, 100), "، ".join(reasons)
 
 
+RISK_EXHAUST = "اشباع خرید (ریسک اصلاح)"
+RISK_BREAKDOWN = "ضعف و ریزش"
+RISK_MIXED = "مختلط"
+
+
+def risk_type(r):
+    """ارز پرریسک یا خیلی بالا رفته (هنوز روند صعودیه) یا واقعاً ضعیف و در حال ریزشه."""
+    downtrend = r["price_vs_sma20"] < 0 and not r["sma20_above_sma50"]
+    if r["death_cross"] or r["breakdown_20"] or downtrend:
+        return RISK_BREAKDOWN
+    if (r["rsi"] > 65 or r["bb_pos"] > 1 or r["shooting_star"] or r["rising_wedge"]
+            or r["double_top"] or r["head_shoulders"]):
+        return RISK_EXHAUST
+    return RISK_MIXED
+
+
 @_cache(300)
 def build_table(interval, ranking="volume", n=100):
     top, note = top_symbols(n, ranking)
@@ -570,6 +586,7 @@ def build_table(interval, ranking="volume", n=100):
         row = {**t.to_dict(), **res}
         row["score"], row["signals"], row["warnings"], row["score_detail"] = score_bull(row)
         row["bear_score"], row["bear_signals"] = score_bear(row)
+        row["risk_type"] = risk_type(row)
         rows.append(row)
     return pd.DataFrame(rows), note
 

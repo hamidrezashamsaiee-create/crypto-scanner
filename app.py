@@ -232,6 +232,11 @@ def show_table(df, mode="bull"):
                 f"{_html.escape(s)}</span>"
                 for s in str(r.get("warnings", "") or "").split("، ") if s
             )
+        type_td = ""
+        if bear and "risk_type" in df.columns:
+            rt = str(r["risk_type"])
+            rc = "#fbbf24" if rt.startswith("اشباع") else "#f87171" if rt.startswith("ضعف") else "#8a91a5"
+            type_td = f'<td style="color:{rc};font-weight:600">{_html.escape(rt)}</td>'
         sim_td = ""
         if has_sim:
             sv = float(r["similarity"])
@@ -246,12 +251,14 @@ def show_table(df, mode="bull"):
             f'<td class="num">{r["rsi"]:.1f}</td>'
             f'<td class="num">{r["vol_ratio"]:.2f}x</td>'
             f'<td><div class="score"><span class="num">{sc}</span><div class="bar"><i style="width:{sc}%;background:{color}"></i></div></div></td>'
-            f"{sim_td}"
+            f"{type_td}{sim_td}"
             f'<td><div class="chips">{chips}</div></td>'
             "</tr>"
         )
     sim_th = "<th>شباهت شکل</th>" if has_sim else ""
-    score_th = "امتیاز نزولی" if bear else "امتیاز"
+    score_th = "امتیاز ریسک" if bear else "امتیاز"
+    if bear and "risk_type" in df.columns:
+        sim_th = "<th>نوع ریسک</th>" + sim_th
     html_doc = (
         TABLE_CSS.replace("/*FONT_FACE*/", FONT_FACE)
         + '<div class="wrap"><table><thead><tr><th>ارز</th><th>قیمت (USDT)</th><th>۲۴ساعته</th><th>RSI</th>'
@@ -410,11 +417,11 @@ best = table.sort_values("score", ascending=False).iloc[0]
 m1, m2, m3, m4 = st.columns(4)
 m1.metric("ارز اسکن‌شده", len(table))
 m2.metric("فرصت خرید (۵۰+)", int((table["score"] >= 50).sum()))
-m3.metric("سیگنال نزولی (۵۰+)", int((table["bear_score"] >= 50).sum()))
+m3.metric("ریسک بالا (۵۰+)", int((table["bear_score"] >= 50).sum()))
 m4.metric("قوی‌ترین خرید", f"{best['symbol'][:-4]} · {int(best['score'])}")
 st.write("")
 
-tab1, tab2, tab3, tab4 = st.tabs(["فرصت‌های خرید", "سیگنال‌های نزولی", "اسکن با چت", "اسکن با عکس"])
+tab1, tab2, tab3, tab4 = st.tabs(["فرصت‌های خرید", "ریسک و اشباع", "اسکن با چت", "اسکن با عکس"])
 
 
 def ranked_view(mode):
@@ -424,7 +431,12 @@ def ranked_view(mode):
     sorts = {"امتیاز": score_col, "تغییر ۲۴ساعته": "change_24h", "RSI": "rsi", "نسبت حجم": "vol_ratio"}
     label = c2.selectbox("مرتب‌سازی", list(sorts), key=f"sort_{mode}")
     col = sorts[label]
-    view = table[table[score_col] >= min_score].sort_values(col, ascending=(col == "rsi" and mode == "bull"))
+    view = table[table[score_col] >= min_score]
+    if mode == "bear":
+        kind = st.radio("نوع ریسک", ["همه", "اشباع خرید (ریسک اصلاح)", "ضعف و ریزش"], horizontal=True, key="risk_kind")
+        if kind != "همه":
+            view = view[view["risk_type"] == kind]
+    view = view.sort_values(col, ascending=(col == "rsi" and mode == "bull"))
     show_table(view, mode)
     csv_button(view, f"{mode}_signals_{interval}.csv", f"csv_{mode}")
     chart_block(view, interval, mode, mode)
@@ -447,10 +459,13 @@ with tab1:
         )
 
 with tab2:
-    st.subheader("بالاترین امتیازهای نزولی")
-    st.caption("این‌ها ارزهایی هستن که نشانه‌ی ضعف یا ریزش دارن؛ برای احتیاط یا شناسایی ارزهای پرریسک.")
+    st.subheader("ارزهای پرریسک")
+    st.caption(
+        "دو نوع ارز اینجا هست و با هم فرق دارن: «اشباع خرید» یعنی ارز خیلی بالا رفته و ریسک اصلاح داره ولی هنوز روندش صعودیه؛ "
+        "«ضعف و ریزش» یعنی روند واقعاً نزولیه (زیر میانگین‌ها، شکست کف یا تقاطع مرگ). این‌ها پیش‌بینی ریزش نیستن، فقط هشدار ریسکن."
+    )
     ranked_view("bear")
-    with st.expander("امتیاز نزولی چطوری حساب می‌شه؟"):
+    with st.expander("امتیاز ریسک چطوری حساب می‌شه؟"):
         st.markdown(
             "- RSI بالای ۷۰: ۳۰ امتیاز (بالای ۶۰: ۱۰)\n- حجم ۲ برابر میانگین با کندل قرمز: ۲۵ امتیاز (۱.۵ برابر: ۱۰)\n"
             "- روند نزولی (قیمت زیر SMA20 و SMA20 زیر SMA50): ۱۵ امتیاز\n- تقاطع مرگ یا شکست کف ۲۰ کندل: ۲۰ امتیاز\n"
