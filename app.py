@@ -23,7 +23,7 @@ from engine import (
     _resample,
 )
 
-st.set_page_config(page_title="اسکنر فرصت‌های کریپتو", page_icon="📈", layout="wide")
+st.set_page_config(page_title="اسکنر فرصت‌های کریپتو", page_icon="📈", layout="wide", initial_sidebar_state="expanded")
 
 # ------------------------------------------------------------------- Font ---
 HERE = Path(__file__).parent
@@ -96,6 +96,15 @@ body { font-feature-settings: "kern", "liga"; -webkit-font-smoothing: antialiase
 [data-testid="stAppViewContainer"], [data-testid="stMain"], .main { background: transparent !important; position: relative; z-index: 1; }
 [data-testid="stHeader"] { background: transparent !important; }
 [data-testid="stToolbar"], footer, #MainMenu { visibility: hidden; }
+/* دکمه‌ی باز و بسته کردن سایدبار نباید مخفی بشه */
+[data-testid="stExpandSidebarButton"], [data-testid="stSidebarCollapsedControl"],
+[data-testid="collapsedControl"], [data-testid="stSidebarCollapseButton"],
+[data-testid="stSidebarCollapseButton"] * , [data-testid="stExpandSidebarButton"] * {
+  visibility: visible !important; opacity: 1 !important;
+}
+[data-testid="stExpandSidebarButton"], [data-testid="stSidebarCollapsedControl"], [data-testid="collapsedControl"] {
+  z-index: 999999 !important; color: var(--text) !important;
+}
 .block-container { max-width: 1180px; padding-top: 2.2rem; }
 
 [data-testid="stMarkdownContainer"] p, [data-testid="stMarkdownContainer"] li, h1, h2, h3, label, .stCaption,
