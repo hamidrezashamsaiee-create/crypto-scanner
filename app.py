@@ -10,14 +10,113 @@ import streamlit as st
 
 st.set_page_config(page_title="اسکنر فرصت‌های کریپتو", page_icon="📈", layout="wide")
 
-st.markdown(
-    """
-    <style>
-    [data-testid="stMarkdownContainer"] p, h1, h2, h3 {direction: rtl; text-align: right;}
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
+THEME_CSS = """
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;700;800&display=swap');
+
+:root {
+  --bg: #090b10;
+  --surface: rgba(18, 21, 30, 0.72);
+  --border: #232838;
+  --text: #e8eaf0;
+  --muted: #8a91a5;
+  --accent: #7c7fff;
+  --green: #34d399;
+  --red: #f87171;
+}
+
+html, body, [class*="css"], .stApp, button, input, textarea {
+  font-family: 'Vazirmatn', system-ui, sans-serif !important;
+}
+
+/* ---------- animated background (pure CSS, no JS) ---------- */
+.stApp { background: var(--bg); color: var(--text); }
+.stApp::before {
+  content: ""; position: fixed; inset: -25%; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(620px circle at 18% 28%, rgba(124, 127, 255, 0.26), transparent 62%),
+    radial-gradient(520px circle at 82% 18%, rgba(52, 211, 153, 0.16), transparent 62%),
+    radial-gradient(720px circle at 62% 86%, rgba(56, 189, 248, 0.16), transparent 62%);
+  filter: blur(24px);
+  animation: drift 26s ease-in-out infinite alternate;
+}
+.stApp::after {
+  content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background-image:
+    linear-gradient(rgba(255,255,255,0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.035) 1px, transparent 1px);
+  background-size: 48px 48px;
+  -webkit-mask-image: radial-gradient(ellipse at 50% 30%, #000 20%, transparent 75%);
+          mask-image: radial-gradient(ellipse at 50% 30%, #000 20%, transparent 75%);
+  animation: grid-move 40s linear infinite;
+}
+@keyframes drift {
+  0%   { transform: translate3d(-4%, -2%, 0) scale(1); }
+  50%  { transform: translate3d(5%, 4%, 0) scale(1.12); }
+  100% { transform: translate3d(-2%, 6%, 0) scale(1.04); }
+}
+@keyframes grid-move { to { background-position: 48px 48px, 48px 48px; } }
+@media (prefers-reduced-motion: reduce) {
+  .stApp::before, .stApp::after { animation: none; }
+}
+
+[data-testid="stAppViewContainer"], [data-testid="stMain"], .main { background: transparent !important; position: relative; z-index: 1; }
+[data-testid="stHeader"] { background: transparent !important; }
+[data-testid="stToolbar"], footer, #MainMenu { visibility: hidden; }
+.block-container { max-width: 1180px; padding-top: 2.2rem; }
+
+/* ---------- RTL text ---------- */
+[data-testid="stMarkdownContainer"] p, h1, h2, h3, label, .stCaption { direction: rtl; text-align: right; }
+textarea, input[type="text"] { direction: rtl; text-align: right; }
+
+/* ---------- hero ---------- */
+.hero { direction: rtl; text-align: right; margin-bottom: 1.4rem; }
+.hero .badge {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 4px 12px; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--surface); color: var(--muted); font-size: 0.8rem;
+}
+.hero .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 0 rgba(52,211,153,.6); animation: pulse 2s infinite; }
+@keyframes pulse { 70% { box-shadow: 0 0 0 9px rgba(52,211,153,0); } 100% { box-shadow: 0 0 0 0 rgba(52,211,153,0); } }
+.hero h1 { font-size: 2.3rem; font-weight: 800; margin: 0.7rem 0 0.3rem; letter-spacing: -0.5px; }
+.hero p { color: var(--muted); margin: 0; max-width: 640px; margin-inline-start: 0; line-height: 1.9; }
+.disclaimer { direction: rtl; text-align: right; color: var(--muted); font-size: 0.78rem; margin: 0.6rem 0 1.4rem; }
+
+/* ---------- tabs ---------- */
+[data-baseweb="tab-list"] { gap: 4px; border-bottom: 1px solid var(--border); direction: rtl; }
+[data-baseweb="tab"] { background: transparent !important; color: var(--muted) !important; border-radius: 8px 8px 0 0; padding: 10px 18px; }
+[aria-selected="true"][data-baseweb="tab"] { color: var(--text) !important; }
+[data-baseweb="tab-highlight"] { background: var(--accent) !important; height: 2px !important; }
+[data-baseweb="tab-border"] { display: none; }
+
+/* ---------- metrics ---------- */
+[data-testid="stMetric"] {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  padding: 14px 18px; backdrop-filter: blur(10px); direction: rtl; text-align: right;
+}
+[data-testid="stMetricLabel"] { color: var(--muted); justify-content: flex-start; }
+[data-testid="stMetricValue"] { font-weight: 700; }
+
+/* ---------- buttons ---------- */
+.stButton > button {
+  background: var(--accent); color: #fff; border: 0; border-radius: 10px;
+  padding: 0.55rem 1.3rem; font-weight: 600; transition: filter .15s, transform .15s;
+}
+.stButton > button:hover { filter: brightness(1.12); transform: translateY(-1px); color: #fff; }
+.stButton > button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+/* ---------- inputs ---------- */
+textarea, input[type="text"], [data-baseweb="select"] > div, [data-testid="stFileUploaderDropzone"] {
+  background: rgba(18, 21, 30, 0.85) !important; border: 1px solid var(--border) !important;
+  border-radius: 10px !important; color: var(--text) !important;
+}
+textarea:focus, input[type="text"]:focus { border-color: var(--accent) !important; box-shadow: 0 0 0 1px var(--accent) !important; }
+[data-testid="stSidebar"] { background: rgba(12, 14, 20, 0.92); border-left: 1px solid var(--border); }
+[data-testid="stExpander"] { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+</style>
+"""
+st.markdown(THEME_CSS, unsafe_allow_html=True)
+
 
 # ---------------------------------------------------------------- Binance ---
 # آدرس‌های عمومی بایننس برای داده‌ی بازار (بدون نیاز به کلید). اولی معمولا از سرور آمریکا هم جواب می‌ده.
@@ -245,28 +344,119 @@ def apply_spec(df, spec):
     return out.sort_values(sort_by, ascending=(sort_by in ("rsi",)))
 
 
-COLS = {
-    "symbol": "ارز", "price": "قیمت", "change_24h": "تغییر ۲۴ساعته٪", "rsi": "RSI",
-    "vol_ratio": "نسبت حجم", "score": "امتیاز", "signals": "سیگنال‌ها",
-}
+import html as _html
+import streamlit.components.v1 as components
+
+
+def logo_urls(symbol):
+    base = symbol[:-4].lower()
+    primary = f"https://assets.coincap.io/assets/icons/{base}@2x.png"
+    fallback = f"https://cdn.jsdelivr.net/gh/spothq/cryptocurrency-icons@master/128/color/{base}.png"
+    return primary, fallback
+
+
+def fmt_price(p):
+    if p >= 1000:
+        return f"{p:,.2f}"
+    if p >= 1:
+        return f"{p:,.3f}"
+    if p >= 0.01:
+        return f"{p:.4f}"
+    return f"{p:.8f}".rstrip("0")
+
+
+TABLE_CSS = """
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;700&display=swap');
+* { box-sizing: border-box; }
+body { margin: 0; background: transparent; color: #e8eaf0; font-family: 'Vazirmatn', system-ui, sans-serif; direction: rtl; }
+.wrap { border: 1px solid #232838; border-radius: 14px; background: rgba(18,21,30,.72); overflow: hidden; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { text-align: right; color: #8a91a5; font-weight: 500; padding: 12px 14px; border-bottom: 1px solid #232838; position: sticky; top: 0; background: #12151e; z-index: 1; white-space: nowrap; }
+td { padding: 10px 14px; border-bottom: 1px solid #1a1e2b; white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+tbody tr:hover { background: rgba(124,127,255,.07); }
+.coin { display: flex; align-items: center; gap: 10px; }
+.coin img, .coin .ph { width: 30px; height: 30px; border-radius: 50%; flex: none; background: #1c2130; }
+.coin .ph { display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; color: #aab; }
+.coin b { font-weight: 700; }
+.coin small { display: block; color: #8a91a5; font-size: 11.5px; direction: ltr; text-align: right; }
+.num { direction: ltr; text-align: right; font-variant-numeric: tabular-nums; }
+.up { color: #34d399; } .down { color: #f87171; }
+.score { display: flex; align-items: center; gap: 8px; min-width: 110px; }
+.bar { flex: 1; height: 6px; border-radius: 4px; background: #1c2130; overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: 4px; }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; white-space: normal; min-width: 180px; }
+.chip { padding: 2px 9px; border-radius: 999px; font-size: 11.5px; background: rgba(124,127,255,.14); color: #b8baff; border: 1px solid rgba(124,127,255,.25); }
+</style>
+"""
+
+TABLE_JS = """
+<script>
+document.addEventListener('error', function (e) {
+  var img = e.target;
+  if (img.tagName !== 'IMG') return;
+  if (img.dataset.fb && !img.dataset.tried) { img.dataset.tried = 1; img.src = img.dataset.fb; return; }
+  var d = document.createElement('div'); d.className = 'ph'; d.textContent = img.dataset.l || '?';
+  img.replaceWith(d);
+}, true);
+</script>
+"""
 
 
 def show_table(df):
     if df.empty:
         st.info("هیچ ارزی با این شرایط پیدا نشد.")
         return
-    view = df[list(COLS)].rename(columns=COLS).round(2)
-    st.dataframe(view, use_container_width=True, hide_index=True)
+    rows_html = []
+    for _, r in df.iterrows():
+        base = r["symbol"][:-4]
+        p1, p2 = logo_urls(r["symbol"])
+        chg = r["change_24h"]
+        sc = int(r["score"])
+        color = "#34d399" if sc >= 60 else "#fbbf24" if sc >= 30 else "#6b7280"
+        chips = "".join(f'<span class="chip">{_html.escape(s)}</span>' for s in str(r["signals"]).split("، ") if s)
+        rows_html.append(
+            f"<tr>"
+            f'<td><div class="coin"><img src="{p1}" data-fb="{p2}" data-l="{_html.escape(base[:1])}" loading="lazy" alt="">'
+            f"<div><b>{_html.escape(base)}</b><small>{_html.escape(r['symbol'])}</small></div></div></td>"
+            f'<td class="num">{fmt_price(r["price"])}</td>'
+            f'<td class="num {"up" if chg >= 0 else "down"}">{chg:+.2f}%</td>'
+            f'<td class="num">{r["rsi"]:.1f}</td>'
+            f'<td class="num">{r["vol_ratio"]:.2f}x</td>'
+            f'<td><div class="score"><span class="num">{sc}</span><div class="bar"><i style="width:{sc}%;background:{color}"></i></div></div></td>'
+            f'<td><div class="chips">{chips}</div></td>'
+            f"</tr>"
+        )
+    html_doc = (
+        TABLE_CSS
+        + '<div class="wrap"><table><thead><tr><th>ارز</th><th>قیمت (USDT)</th><th>۲۴ساعته</th><th>RSI</th>'
+        + "<th>نسبت حجم</th><th>امتیاز</th><th>سیگنال‌ها</th></tr></thead><tbody>"
+        + "".join(rows_html)
+        + "</tbody></table></div>"
+        + TABLE_JS
+    )
+    height = min(70 + 58 * len(df), 760)
+    components.html(html_doc, height=height, scrolling=True)
 
 
 # -------------------------------------------------------------------- UI ---
-st.title("📈 اسکنر فرصت‌های بازار کریپتو (بایننس)")
-st.caption("⚠️ این برنامه صرفاً آموزشی است و توصیه‌ی مالی نیست. فقط داده‌ی عمومی بایننس را می‌خواند و هیچ معامله‌ای انجام نمی‌دهد.")
+st.markdown(
+    """
+    <div class="hero">
+      <span class="badge"><span class="dot"></span> داده‌ی زنده از بایننس</span>
+      <h1>اسکنر فرصت‌های بازار کریپتو</h1>
+      <p>۱۰۰ ارز برتر رو با اندیکاتورها و الگوهای کندلی اسکن می‌کنه. با چت یا عکس هم می‌تونی الگوی دلخواهت رو پیدا کنی.</p>
+    </div>
+    <div class="disclaimer">این برنامه صرفاً آموزشی است و توصیه‌ی مالی نیست. فقط داده‌ی عمومی بایننس را می‌خواند و هیچ معامله‌ای انجام نمی‌دهد.</div>
+    """,
+    unsafe_allow_html=True,
+)
 
 with st.sidebar:
-    st.header("تنظیمات")
+    st.subheader("تنظیمات")
     interval = st.selectbox("بازه‌ی زمانی کندل‌ها", ["1d", "4h", "1h"], index=0)
-    if st.button("🔄 به‌روزرسانی داده"):
+    if st.button("به‌روزرسانی داده"):
         st.cache_data.clear()
 
 try:
@@ -276,7 +466,14 @@ except Exception as e:  # noqa: BLE001
     st.error(str(e))
     st.stop()
 
-tab1, tab2, tab3 = st.tabs(["🏆 فرصت‌های روز", "💬 اسکن با چت", "🖼️ اسکن با عکس"])
+best = table.sort_values("score", ascending=False).iloc[0] if not table.empty else None
+m1, m2, m3 = st.columns(3)
+m1.metric("ارز اسکن‌شده", len(table))
+m2.metric("فرصت با امتیاز ۵۰ به بالا", int((table["score"] >= 50).sum()))
+m3.metric("قوی‌ترین امتیاز", f"{best['symbol'][:-4]} · {int(best['score'])}" if best is not None else "-")
+st.write("")
+
+tab1, tab2, tab3 = st.tabs(["فرصت‌های روز", "اسکن با چت", "اسکن با عکس"])
 
 with tab1:
     st.subheader("بالاترین امتیازها")
