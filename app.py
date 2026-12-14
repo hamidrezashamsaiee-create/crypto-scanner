@@ -486,7 +486,7 @@ def render_image_results(spec, mode_label):
     if use_shape and not path:
         st.warning("مسیر قیمت از عکس استخراج نشد؛ فقط الگوها و شرط‌ها استفاده می‌شن.")
         use_shape = False
-    min_sim = c2.slider("حداقل شباهت (٪)", 40, 95, 65, key="img_minsim") if use_shape else 0
+    min_sim = c2.slider("حداقل شباهت (٪)", 30, 95, 70, key="img_minsim") if use_shape else 0
 
     with st.spinner("در حال اسکن..."):
         data, _ = build_table(tf, ranking)
@@ -506,7 +506,8 @@ def render_image_results(spec, mode_label):
         else:
             out["img_hits"] = ""
         if use_shape:
-            bonus = (out["img_hits"] != "").astype(int) * 12 if mode_label == MODE_COMBO else 0
+            hit = (out["img_hits"] != "") & (out["similarity"] >= 45)
+            bonus = hit.astype(int) * 8 if mode_label == MODE_COMBO else 0
             out["rank"] = out["similarity"] + bonus
             out = out[out["rank"] >= min_sim].sort_values("rank", ascending=False)
         else:

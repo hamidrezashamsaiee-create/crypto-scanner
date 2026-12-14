@@ -437,8 +437,20 @@ def _norm01(x):
     return (x - mn) / (mx - mn) if mx > mn else np.zeros_like(x)
 
 
+def _prep_shape(x):
+    """نمونه‌برداری، حذف قله‌های ناگهانی (تا بقیه‌ی شکل صاف نشه) و نرمال‌سازی."""
+    x = _resample(x, SHAPE_POINTS)
+    lo, hi = np.percentile(x, [4, 96])
+    if hi > lo:
+        x = np.clip(x, lo, hi)
+    # هموارسازی ملایم برای نادیده‌گرفتن نویز کوچک
+    k = np.array([0.25, 0.5, 0.25])
+    x = np.convolve(np.pad(x, 1, mode="edge"), k, mode="valid")
+    return _norm01(x)
+
+
 def shape_similarity(template, closes, windows):
-    t = _norm01(_resample(template, SHAPE_POINTS))
+    t = _prep_shape(template)
     arr = np.asarray(closes, dtype=float)
     best, best_w = 0.0, 0
     if np.std(t) == 0:
@@ -446,12 +458,12 @@ def shape_similarity(template, closes, windows):
     for w in windows:
         if w < 10 or len(arr) < w:
             continue
-        s = _norm01(_resample(arr[-w:], SHAPE_POINTS))
+        s = _prep_shape(arr[-w:])
         if np.std(s) == 0:
             continue
         corr = float(np.corrcoef(t, s)[0, 1])
         rmse = float(np.sqrt(np.mean((t - s) ** 2)))
-        sim = 0.55 * max(corr, 0.0) + 0.45 * max(0.0, 1 - rmse * 2.5)
+        sim = 0.5 * max(corr, 0.0) ** 1.5 + 0.5 * max(0.0, 1 - rmse * 3)
         if sim > best:
             best, best_w = sim, w
     return best * 100, best_w
