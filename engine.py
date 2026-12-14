@@ -6,6 +6,19 @@ import pandas as pd
 import requests
 import streamlit as st
 
+
+def _cache(ttl):
+    """داخل اپ Streamlit کش می‌کنه؛ بیرونش (مثلاً GitHub Actions برای هشدار تلگرام) کش ساده‌ای نداره."""
+    try:
+        from streamlit.runtime.scriptrunner import get_script_run_ctx
+
+        if get_script_run_ctx() is not None:
+            return st.cache_data(ttl=ttl, show_spinner=False)
+    except Exception:  # noqa: BLE001
+        pass
+    return lambda f: f
+
+
 # ---------------------------------------------------------------- Binance ---
 BASE_URLS = [
     "https://data-api.binance.vision",
@@ -33,12 +46,12 @@ def api_get(path, params=None):
     raise RuntimeError(f"اتصال به بایننس ممکن نشد. آخرین خطا: {last_err}")
 
 
-@st.cache_data(ttl=300, show_spinner=False)
+@_cache(300)
 def binance_tickers():
     return api_get("/api/v3/ticker/24hr")
 
 
-@st.cache_data(ttl=1800, show_spinner=False)
+@_cache(1800)
 def coingecko_order():
     """نماد -> رتبه بر اساس ارزش بازار (۲۵۰ ارز اول کوین‌گکو)."""
     r = requests.get(
@@ -116,9 +129,19 @@ def fetch_klines(symbol, interval, limit=200):
     return df.iloc[:-1].reset_index(drop=True)  # کندل آخر هنوز بسته نشده
 
 
-@st.cache_data(ttl=300, show_spinner=False)
+@_cache(300)
 def chart_klines(symbol, interval):
     return fetch_klines(symbol, interval, limit=300)
+
+
+def fmt_price(p):
+    if p >= 1000:
+        return f"{p:,.2f}"
+    if p >= 1:
+        return f"{p:,.3f}"
+    if p >= 0.01:
+        return f"{p:.4f}"
+    return f"{p:.8f}".rstrip("0")
 
 
 # -------------------------------------------------------------- Indicators ---
@@ -138,6 +161,25 @@ def add_indicators(df):
     pc = c.shift()
     tr = pd.concat([d["high"] - d["low"], (d["high"] - pc).abs(), (d["low"] - pc).abs()], axis=1).max(axis=1)
     d["atr"] = tr.ewm(alpha=1 / 14, adjust=False).mean()
+
+    # MACD (12, 26, 9)
+    d["macd"] = c.ewm(span=12, adjust=False).mean() - c.ewm(span=26, adjust=False).mean()
+    d["macd_sig"] = d["macd"].ewm(span=9, adjust=False).mean()
+    d["macd_hist"] = d["macd"] - d["macd_sig"]
+
+    # ADX و DI (قدرت و جهت روند)
+    up, dn = d["high"].diff(), -d["low"].diff()
+    plus_dm = pd.Series(np.where((up > dn) & (up > 0), up, 0.0), index=d.index)
+    minus_dm = pd.Series(np.where((dn > up) & (dn > 0), dn, 0.0), index=d.index)
+    atr = d["atr"].replace(0, np.nan)
+    d["plus_di"] = 100 * plus_dm.ewm(alpha=1 / 14, adjust=False).mean() / atr
+    d["minus_di"] = 100 * minus_dm.ewm(alpha=1 / 14, adjust=False).mean() / atr
+    dx = 100 * (d["plus_di"] - d["minus_di"]).abs() / (d["plus_di"] + d["minus_di"]).replace(0, np.nan)
+    d["adx"] = dx.ewm(alpha=1 / 14, adjust=False).mean()
+
+    # OBV (ورود و خروج پول)
+    d["obv"] = (np.sign(c.diff()).fillna(0) * d["volume"]).cumsum()
+    d["obv_sma"] = d["obv"].rolling(20).mean()
     return d
 
 
@@ -146,6 +188,7 @@ BULL_PATTERNS = {
     "bullish_engulfing": "انگالفینگ صعودی",
     "hammer": "چکش",
     "golden_cross": "تقاطع طلایی",
+    "macd_bull_cross": "کراس صعودی MACD",
     "breakout_20": "شکست سقف ۲۰ کندل",
     "double_bottom": "کف دوقلو",
     "inverse_head_shoulders": "سر و شانه معکوس",
@@ -157,6 +200,7 @@ BEAR_PATTERNS = {
     "bearish_engulfing": "انگالفینگ نزولی",
     "shooting_star": "شوتینگ استار",
     "death_cross": "تقاطع مرگ",
+    "macd_bear_cross": "کراس نزولی MACD",
     "breakdown_20": "شکست کف ۲۰ کندل",
     "double_top": "سقف دوقلو",
     "head_shoulders": "سر و شانه",
@@ -178,7 +222,8 @@ CHART_PATTERN_KEYS = [
 
 FIELDS = [
     "rsi", "vol_ratio", "change_24h", "price_vs_sma20", "price_vs_sma50",
-    "dist_high_30", "dist_low_30", "bb_pos", "atr_pct", "score", "bear_score",
+    "dist_high_30", "dist_low_30", "bb_pos", "atr_pct", "adx", "macd_hist_pct",
+    "rs_vs_btc", "score", "bear_score",
 ]
 OPS = [">", "<", ">=", "<=", "=="]
 
@@ -286,7 +331,11 @@ def detect_patterns(h, l, c, atr_pct):
 
 
 # ------------------------------------------------------------ Analysis/score ---
-def analyze(df):
+def _f(x):
+    return float(np.nan_to_num(x))
+
+
+def analyze(df, btc_ret=0.0):
     if len(df) < 60:
         return None
     d = add_indicators(df)
@@ -307,8 +356,18 @@ def analyze(df):
 
     res = {
         "rsi": float(last["rsi"]),
+        "rsi_rising": bool(last["rsi"] > prev["rsi"]),
         "vol_ratio": vol_ratio,
         "atr_pct": atr_pct,
+        "adx": _f(last["adx"]),
+        "plus_di": _f(last["plus_di"]),
+        "minus_di": _f(last["minus_di"]),
+        "macd_hist_pct": _f(last["macd_hist"] / c_last * 100),
+        "macd_hist_rising": bool(last["macd_hist"] > prev["macd_hist"]),
+        "macd_bull_cross": bool(prev["macd"] <= prev["macd_sig"] and last["macd"] > last["macd_sig"]),
+        "macd_bear_cross": bool(prev["macd"] >= prev["macd_sig"] and last["macd"] < last["macd_sig"]),
+        "obv_up": bool(last["obv"] > last["obv_sma"] and last["obv"] > d["obv"].iloc[-6]),
+        "rs_vs_btc": float((c_last / c[-21] - 1) * 100 - btc_ret),
         "price_vs_sma20": float((c_last / last["sma20"] - 1) * 100),
         "price_vs_sma50": float((c_last / last["sma50"] - 1) * 100),
         "dist_high_30": float((c_last / h[-30:].max() - 1) * 100),
@@ -333,27 +392,132 @@ def analyze(df):
     return res
 
 
+# امتیاز خرید: ۵ دسته با سقف مشخص؛ برای امتیاز بالا چند دسته باید هم‌زمان تأیید بدن.
+BULL_CATEGORIES = {
+    "momentum": ("مومنتوم", 25),
+    "trend": ("روند", 25),
+    "volume": ("حجم و ورود پول", 20),
+    "pattern": ("الگو", 20),
+    "context": ("موقعیت قیمت", 10),
+}
+BEAR_PATTERN_KEYS = ["death_cross", "breakdown_20", "double_top", "head_shoulders", "descending_triangle", "bear_flag", "rising_wedge"]
+
+
 def score_bull(r):
-    s, reasons = 0, []
+    """برمی‌گردونه: (امتیاز، دلایل، هشدارها، جزئیات)."""
+    cats = {k: 0 for k in BULL_CATEGORIES}
+    reasons, warns = [], []
+
+    def add(cat, pts, text):
+        cats[cat] += pts
+        reasons.append(text)
+
+    # --- مومنتوم
     if r["rsi"] < 30:
-        s += 30; reasons.append("RSI اشباع فروش")
+        add("momentum", 8, "RSI اشباع فروش")
     elif r["rsi"] < 40:
-        s += 10; reasons.append("RSI پایین")
-    if r["vol_ratio"] >= 2 and r["last_green"]:
-        s += 25; reasons.append("حجم ۲ برابر با کندل سبز")
-    elif r["vol_ratio"] >= 1.5 and r["last_green"]:
-        s += 10; reasons.append("حجم بالا با کندل سبز")
+        add("momentum", 4, "RSI پایین")
+    if r["rsi"] < 45 and r["rsi_rising"]:
+        add("momentum", 5, "RSI در حال برگشت")
+    elif 45 <= r["rsi"] <= 65 and r["rsi_rising"]:
+        add("momentum", 4, "RSI سالم و صعودی")
+    if r["macd_bull_cross"]:
+        add("momentum", 10, "کراس صعودی MACD")
+    elif r["macd_hist_pct"] > 0 and r["macd_hist_rising"]:
+        add("momentum", 6, "مومنتوم MACD مثبت")
+
+    # --- روند
     if r["price_vs_sma20"] > 0 and r["sma20_above_sma50"]:
-        s += 15; reasons.append("روند صعودی")
-    if r["bb_pos"] < 0:
-        s += 10; reasons.append("زیر باند بولینجر")
-    for key, pts in [("golden_cross", 20), ("breakout_20", 20), ("bullish_engulfing", 10), ("hammer", 10)]:
-        if r[key]:
-            s += pts; reasons.append(BULL_PATTERNS[key])
+        add("trend", 10, "روند صعودی (قیمت > SMA20 > SMA50)")
+    if r["golden_cross"]:
+        add("trend", 10, "تقاطع طلایی")
+    if r["adx"] >= 25 and r["plus_di"] > r["minus_di"]:
+        add("trend", 8, "روند قوی (ADX بالای ۲۵)")
+
+    # --- حجم
+    if r["vol_ratio"] >= 2 and r["last_green"]:
+        add("volume", 12, "حجم ۲ برابر با کندل سبز")
+    elif r["vol_ratio"] >= 1.5 and r["last_green"]:
+        add("volume", 6, "حجم بالا با کندل سبز")
+    if r["obv_up"]:
+        add("volume", 6, "ورود پول (OBV صعودی)")
+
+    # --- الگو
+    if r["breakout_20"]:
+        if r["vol_ratio"] >= 1.3:
+            add("pattern", 10, "شکست سقف ۲۰ کندل با حجم")
+        else:
+            add("pattern", 5, "شکست سقف ۲۰ کندل (بدون تأیید حجم)")
+    if r["bullish_engulfing"]:
+        add("pattern", 6, BULL_PATTERNS["bullish_engulfing"])
+    if r["hammer"]:
+        add("pattern", 6, BULL_PATTERNS["hammer"])
     for key in ["double_bottom", "inverse_head_shoulders", "ascending_triangle", "falling_wedge", "bull_flag"]:
         if r[key]:
-            s += 15; reasons.append(BULL_PATTERNS[key])
-    return min(s, 100), "، ".join(reasons)
+            add("pattern", 10, BULL_PATTERNS[key])
+
+    # --- موقعیت
+    if r["dist_low_30"] <= 5 and r["rsi"] < 45:
+        add("context", 5, "نزدیک کف ۳۰ کندل")
+    if r["bb_pos"] < 0:
+        add("context", 4, "زیر باند بولینجر")
+    if r["rs_vs_btc"] > 5:
+        add("context", 6, "قوی‌تر از بیت‌کوین")
+
+    capped = {k: min(v, BULL_CATEGORIES[k][1]) for k, v in cats.items()}
+    total = sum(capped.values())
+
+    # --- جریمه‌ها (چیزهایی که خرید رو پرریسک می‌کنن)
+    pen = 0
+    if r["price_vs_sma50"] < 0 and not r["sma20_above_sma50"]:
+        pen -= 15; warns.append("خلاف روند اصلی (زیر SMA50)")
+    if r["rsi"] > 75:
+        pen -= 15; warns.append("RSI اشباع خرید")
+    elif r["rsi"] > 70:
+        pen -= 8; warns.append("RSI نزدیک اشباع خرید")
+    if r["price_vs_sma20"] > 15:
+        pen -= 10; warns.append("قیمت از میانگین خیلی دور شده")
+    if r["quote_volume"] < 2_000_000:
+        pen -= 10; warns.append("نقدشوندگی پایین")
+    if any(r[k] for k in BEAR_PATTERN_KEYS):
+        pen -= 10; warns.append("الگوی نزولی هم‌زمان")
+
+    score = int(max(0, min(100, total + pen)))
+    detail = {"cats": capped, "penalty": pen}
+    return score, "، ".join(reasons), "، ".join(warns), detail
+
+
+def grade(score):
+    return "قوی" if score >= 80 else "خوب" if score >= 60 else "متوسط" if score >= 40 else "ضعیف"
+
+
+def levels(r):
+    """سطوح راهنمای آموزشی بر پایه‌ی ATR: حد ضرر ۲ ATR پایین‌تر، هدف با نسبت ریسک به سود ۱ به ۲."""
+    p, a = r["price"], r["atr_pct"] / 100
+    return {"stop": p * (1 - 2 * a), "target": p * (1 + 4 * a)}
+
+
+def explain_bull(r):
+    """توضیح کوتاه فارسی از دلیل امتیاز."""
+    det = r["score_detail"]
+    parts = [f"امتیاز {int(r['score'])} از ۱۰۰ ({grade(int(r['score']))})."]
+    ratios = sorted(
+        ((det["cats"][k] / cap, BULL_CATEGORIES[k][0], det["cats"][k], cap) for k, (_, cap) in BULL_CATEGORIES.items()),
+        reverse=True,
+    )
+    strong = [f"{n} ({p}/{c})" for ratio, n, p, c in ratios[:2] if ratio > 0]
+    weak = [n for ratio, n, p, c in ratios if ratio == 0]
+    if strong:
+        parts.append("قوی‌ترین بخش‌ها: " + "، ".join(strong) + ".")
+    if weak:
+        parts.append("بدون تأیید: " + "، ".join(weak) + ".")
+    if r.get("warnings"):
+        parts.append(f"نکات ریسک: {r['warnings']}.")
+    if det["penalty"] == 0 and sum(1 for v in det["cats"].values() if v > 0) >= 4:
+        parts.append("چند دسته هم‌زمان تأیید می‌دن؛ این سیگنال قابل‌اعتمادتر از حالت تک‌دلیلی است.")
+    elif sum(1 for v in det["cats"].values() if v > 0) <= 2:
+        parts.append("فقط یکی دو دسته تأیید می‌دن؛ احتیاط کن.")
+    return " ".join(parts)
 
 
 def score_bear(r):
@@ -370,7 +534,8 @@ def score_bear(r):
         s += 15; reasons.append("روند نزولی")
     if r["bb_pos"] > 1:
         s += 10; reasons.append("بالای باند بولینجر")
-    for key, pts in [("death_cross", 20), ("breakdown_20", 20), ("bearish_engulfing", 10), ("shooting_star", 10)]:
+    for key, pts in [("death_cross", 20), ("breakdown_20", 20), ("bearish_engulfing", 10),
+                     ("shooting_star", 10), ("macd_bear_cross", 10)]:
         if r[key]:
             s += pts; reasons.append(BEAR_PATTERNS[key])
     for key in ["double_top", "head_shoulders", "descending_triangle", "rising_wedge", "bear_flag"]:
@@ -379,13 +544,19 @@ def score_bear(r):
     return min(s, 100), "، ".join(reasons)
 
 
-@st.cache_data(ttl=300, show_spinner=False)
+@_cache(300)
 def build_table(interval, ranking="volume", n=100):
     top, note = top_symbols(n, ranking)
 
+    try:  # عملکرد بیت‌کوین برای مقایسه‌ی قدرت نسبی
+        b = fetch_klines("BTCUSDT", interval)
+        btc_ret = float(b["close"].iloc[-1] / b["close"].iloc[-21] - 1) * 100
+    except Exception:  # noqa: BLE001
+        btc_ret = 0.0
+
     def work(sym):
         try:
-            return analyze(fetch_klines(sym, interval))
+            return analyze(fetch_klines(sym, interval), btc_ret)
         except Exception:  # noqa: BLE001
             return None
 
@@ -397,7 +568,7 @@ def build_table(interval, ranking="volume", n=100):
         if res is None:
             continue
         row = {**t.to_dict(), **res}
-        row["score"], row["signals"] = score_bull(row)
+        row["score"], row["signals"], row["warnings"], row["score_detail"] = score_bull(row)
         row["bear_score"], row["bear_signals"] = score_bear(row)
         rows.append(row)
     return pd.DataFrame(rows), note
@@ -443,8 +614,7 @@ def _prep_shape(x):
     lo, hi = np.percentile(x, [4, 96])
     if hi > lo:
         x = np.clip(x, lo, hi)
-    # هموارسازی ملایم برای نادیده‌گرفتن نویز کوچک
-    k = np.array([0.25, 0.5, 0.25])
+    k = np.array([0.25, 0.5, 0.25])  # هموارسازی ملایم برای نادیده‌گرفتن نویز کوچک
     x = np.convolve(np.pad(x, 1, mode="edge"), k, mode="valid")
     return _norm01(x)
 

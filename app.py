@@ -10,12 +10,15 @@ from plotly.subplots import make_subplots
 
 from ai import TIMEFRAMES, analyze_chart_image, default_model, parse_text_request
 from engine import (
+    BULL_CATEGORIES,
     PATTERN_LABELS,
     add_indicators,
     add_similarity,
     apply_spec,
     build_table,
     chart_klines,
+    explain_bull,
+    levels,
     _norm01,
     _resample,
 )
@@ -223,6 +226,12 @@ def show_table(df, mode="bull"):
         chips += "".join(f'<span class="chip hit">{_html.escape(s)}</span>' for s in hits.split("، ") if s)
         cls = "chip bear" if bear else "chip"
         chips += "".join(f'<span class="{cls}">{_html.escape(s)}</span>' for s in str(r[sig_col]).split("، ") if s)
+        if not bear:
+            chips += "".join(
+                f'<span class="chip" style="background:rgba(251,191,36,.12);color:#fcd34d;border-color:rgba(251,191,36,.3)">'
+                f"{_html.escape(s)}</span>"
+                for s in str(r.get("warnings", "") or "").split("، ") if s
+            )
         sim_td = ""
         if has_sim:
             sv = float(r["similarity"])
@@ -257,7 +266,7 @@ def show_table(df, mode="bull"):
 def csv_button(df, name, key):
     if df.empty:
         return
-    data = df.drop(columns=[c for c in ("closes",) if c in df.columns]).to_csv(index=False).encode("utf-8-sig")
+    data = df.drop(columns=[c for c in ("closes", "score_detail") if c in df.columns]).to_csv(index=False).encode("utf-8-sig")
     st.download_button("دانلود CSV", data, file_name=name, mime="text/csv", key=key)
 
 
@@ -295,8 +304,32 @@ def tags_html(items, cls=""):
     return "".join(f'<span class="tag {cls}">{_html.escape(str(i))}</span>' for i in items)
 
 
-def chart_block(df, interval, key):
-    with st.expander("نمودار کندلی ارز"):
+def breakdown_html(row):
+    det = row["score_detail"]
+    bars = ""
+    for key, (label, cap) in BULL_CATEGORIES.items():
+        pts = det["cats"][key]
+        pct = int(pts / cap * 100)
+        color = "#34d399" if pct >= 60 else "#fbbf24" if pct > 0 else "#4b5563"
+        bars += (
+            f'<div style="display:flex;align-items:center;gap:10px;margin:5px 0">'
+            f'<span style="width:110px">{label}</span>'
+            f'<div style="flex:1;height:7px;border-radius:4px;background:#1c2130;overflow:hidden">'
+            f'<i style="display:block;height:100%;width:{pct}%;background:{color}"></i></div>'
+            f'<span style="direction:ltr;width:48px;text-align:left">{pts}/{cap}</span></div>'
+        )
+    if det["penalty"]:
+        bars += f'<div style="color:#fcd34d;margin-top:6px">جریمه‌ی ریسک: {det["penalty"]}</div>'
+    lv = levels(row)
+    return (
+        f'<div class="card"><p>{_html.escape(explain_bull(row))}</p>{bars}'
+        f'<p style="margin-top:10px;color:#8a91a5;font-size:.85rem">سطوح راهنمای آموزشی بر پایه‌ی نوسان (ATR): '
+        f'حد ضرر ≈ {fmt_price(lv["stop"])} | هدف با نسبت ۱ به ۲ ≈ {fmt_price(lv["target"])}. توصیه‌ی مالی نیست.</p></div>'
+    )
+
+
+def chart_block(df, interval, key, mode="bull"):
+    with st.expander("نمودار کندلی و جزئیات امتیاز ارز"):
         if df.empty:
             st.caption("ارزی برای نمایش نیست.")
             return
@@ -307,6 +340,8 @@ def chart_block(df, interval, key):
         c2.metric("نسبت حجم", f"{row['vol_ratio']:.2f}x")
         c3.metric("امتیاز خرید", int(row["score"]))
         c4.metric("امتیاز نزولی", int(row["bear_score"]))
+        if mode == "bull" and isinstance(row.get("score_detail"), dict):
+            st.markdown(breakdown_html(row), unsafe_allow_html=True)
         try:
             st.plotly_chart(make_chart(sym, interval), use_container_width=True, key=f"plot_{key}")
         except Exception as e:  # noqa: BLE001
@@ -392,7 +427,7 @@ def ranked_view(mode):
     view = table[table[score_col] >= min_score].sort_values(col, ascending=(col == "rsi" and mode == "bull"))
     show_table(view, mode)
     csv_button(view, f"{mode}_signals_{interval}.csv", f"csv_{mode}")
-    chart_block(view, interval, mode)
+    chart_block(view, interval, mode, mode)
 
 
 with tab1:
@@ -400,10 +435,15 @@ with tab1:
     ranked_view("bull")
     with st.expander("امتیاز چطوری حساب می‌شه؟"):
         st.markdown(
-            "- RSI زیر ۳۰: ۳۰ امتیاز (زیر ۴۰: ۱۰)\n- حجم ۲ برابر میانگین با کندل سبز: ۲۵ امتیاز (۱.۵ برابر: ۱۰)\n"
-            "- روند صعودی (قیمت بالای SMA20 و SMA20 بالای SMA50): ۱۵ امتیاز\n- تقاطع طلایی یا شکست سقف ۲۰ کندل: ۲۰ امتیاز\n"
-            "- انگالفینگ صعودی یا چکش: ۱۰ امتیاز\n- زیر باند پایین بولینجر: ۱۰ امتیاز\n"
-            "- هر الگوی نموداری صعودی (کف دوقلو، سر و شانه معکوس، مثلث صعودی، گوه نزولی، پرچم صعودی): ۱۵ امتیاز"
+            "امتیاز خرید از **۵ دسته** ساخته می‌شه و هر دسته سقف داره، پس برای امتیاز بالا چند نوع تأیید باید هم‌زمان باشه:\n\n"
+            "- **مومنتوم (تا ۲۵):** RSI پایین یا در حال برگشت، RSI سالم و صعودی، کراس صعودی MACD یا هیستوگرام مثبت و رو به رشد\n"
+            "- **روند (تا ۲۵):** قیمت > SMA20 > SMA50، تقاطع طلایی، قدرت روند ADX بالای ۲۵ با جهت صعودی\n"
+            "- **حجم و پول (تا ۲۰):** حجم ۲ برابر (یا ۱.۵ برابر) با کندل سبز، OBV صعودی (ورود پول)\n"
+            "- **الگو (تا ۲۰):** شکست سقف ۲۰ کندل (با تأیید حجم امتیاز بیشتر)، انگالفینگ، چکش، الگوهای نموداری صعودی\n"
+            "- **موقعیت قیمت (تا ۱۰):** نزدیک کف ۳۰ کندل، زیر باند بولینجر، قوی‌تر از بیت‌کوین در ۲۰ کندل اخیر\n\n"
+            "**جریمه‌ها:** خلاف روند اصلی (۱۵-)، RSI اشباع خرید (۸- تا ۱۵-)، قیمت خیلی دور از میانگین (۱۰-)، "
+            "نقدشوندگی پایین (۱۰-)، الگوی نزولی هم‌زمان (۱۰-).\n\n"
+            "درجه‌ها: ۸۰+ قوی، ۶۰+ خوب، ۴۰+ متوسط. در بازار ریزشی، امتیاز ۸۰+ کم پیدا می‌شه و این طبیعیه."
         )
 
 with tab2:

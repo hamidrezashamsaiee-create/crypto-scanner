@@ -34,6 +34,9 @@ FIELD_HELP = """Field meanings (all computed on the most recent CLOSED candles o
 - dist_high_30: % below the 30-candle high (negative or 0). dist_low_30: % above the 30-candle low (positive or 0).
 - bb_pos: position inside the Bollinger band (<0 below lower band, 0.5 middle, >1 above upper band).
 - atr_pct: ATR(14) as % of price (volatility).
+- adx: ADX(14), trend strength 0-100 (above 25 = strong trend).
+- macd_hist_pct: MACD histogram as % of price (positive = bullish momentum).
+- rs_vs_btc: coin's 20-candle return minus Bitcoin's 20-candle return, in % points (positive = stronger than BTC).
 - score: bullish score 0-100. bear_score: bearish score 0-100."""
 
 PATTERN_HELP = "Allowed pattern keys (use ONLY these exact strings):\n" + "\n".join(
