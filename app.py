@@ -166,6 +166,7 @@ TABLE_CSS = """
 <style>
 /*FONT_FACE*/
 * { box-sizing: border-box; }
+html { color-scheme: dark; }
 body { margin:0; background:transparent; color:#e8eaf0; font-family:'VazirLocal',Vazirmatn,Tahoma,system-ui,sans-serif; direction:rtl; }
 .wrap { border:1px solid #232838; border-radius:14px; background:rgba(18,21,30,.72); overflow:hidden; }
 table { width:100%; border-collapse:collapse; font-size:14px; }

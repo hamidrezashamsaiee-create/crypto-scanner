@@ -259,9 +259,9 @@ def detect_patterns(h, l, c, atr_pct):
             out["descending_triangle"] = True
         elif sh <= -3 and sl >= 3:
             out["symmetrical_triangle"] = True
-        elif sh >= 3 and sl >= 3 and sl > sh * 1.2:
+        elif sh >= 3 and sl >= 3 and sl >= sh + 3 and sl > sh * 1.2:
             out["rising_wedge"] = True
-        elif sh <= -3 and sl <= -3 and sh < sl * 1.2:
+        elif sh <= -3 and sl <= -3 and sh <= sl - 3 and sh < sl * 1.2:
             out["falling_wedge"] = True
 
     # پرچم‌ها: یک حرکت تند (دکل) و بعد یک اصلاح کوچک
