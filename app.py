@@ -98,7 +98,15 @@ body { font-feature-settings: "kern", "liga"; -webkit-font-smoothing: antialiase
 [data-testid="stToolbar"], footer, #MainMenu { visibility: hidden; }
 .block-container { max-width: 1180px; padding-top: 2.2rem; }
 
-[data-testid="stMarkdownContainer"] p, h1, h2, h3, label, .stCaption { direction: rtl; text-align: right; }
+[data-testid="stMarkdownContainer"] p, [data-testid="stMarkdownContainer"] li, h1, h2, h3, label, .stCaption,
+[data-testid="stCaptionContainer"], [data-testid="stAlert"] p, [data-testid="stExpander"] p,
+[data-testid="stExpander"] li, [data-testid="stWidgetLabel"] p, .stRadio label, .stSlider label {
+  direction: rtl; text-align: right; unicode-bidi: plaintext;
+}
+[data-testid="stMarkdownContainer"] ul, [data-testid="stMarkdownContainer"] ol { direction: rtl; padding-right: 1.4rem; padding-left: 0; }
+[data-testid="stAlert"] { direction: rtl; }
+[data-testid="stRadio"] [role="radiogroup"] { direction: rtl; }
+[data-testid="stExpander"] summary { direction: rtl; }
 textarea, input[type="text"] { direction: rtl; text-align: right; }
 
 .hero { direction: rtl; text-align: right; margin-bottom: 1.4rem; }
@@ -133,7 +141,7 @@ textarea:focus, input[type="text"]:focus { border-color:var(--accent) !important
 [data-testid="stExpander"] { background:var(--surface); border:1px solid var(--border); border-radius:12px; }
 
 .card { direction:rtl; text-align:right; background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:14px 18px; margin:10px 0; }
-.card p { margin:0 0 8px; line-height:1.9; }
+.card p { margin:0 0 8px; line-height:1.9; unicode-bidi:plaintext; }
 .tags { display:flex; flex-wrap:wrap; gap:6px; }
 .tag { padding:2px 10px; border-radius:999px; font-size:.78rem; background:rgba(124,127,255,.14); color:#b8baff; border:1px solid rgba(124,127,255,.25); }
 .tag.g { background:rgba(52,211,153,.12); color:#6ee7b7; border-color:rgba(52,211,153,.3); }
@@ -475,7 +483,7 @@ with tab2:
 
 with tab3:
     st.subheader("به زبان خودت بگو دنبال چی بگردم")
-    st.caption("مثال: ارزهایی که RSI زیر ۳۰ دارن و حجمشون ۲ برابر شده  |  ارزهایی که الگوی کف دوقلو ساختن")
+    st.caption("مثال‌ها: «ارزهایی که RSI زیر ۳۰ دارن و حجمشون ۲ برابر شده» یا «ارزهایی که الگوی کف دوقلو ساختن»")
     q = st.text_area("درخواست تریدر", key="q_text")
     if st.button("اسکن کن", key="scan_text"):
         if not q.strip():
